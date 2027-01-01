@@ -34,8 +34,12 @@ __pycache__/
 .venv/
 .idea/
 .vscode/
+
+# 本机 Skills 和 MCP 连接配置
 .agents/
 .codex/
+/.mcp.json
+/.cursor/mcp.json
 
 # 忽略个人的环境变量或敏感配置
 .env

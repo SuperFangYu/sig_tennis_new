@@ -8,72 +8,40 @@
 - 先给简短结论，再分点说明依据、改动、检查结果和未验证事项。
 - 不得把没有实际执行的测试描述为“已通过”。
 
-## 统一 Git 工作流程
+## 开始工作
 
-- `master` 只保存已经在 5090 完整验证通过的稳定版本。
-- `codex` 是 Mac 和 5090 上所有日常开发、文档修改和提交的唯一工作分支。
-- 不论在哪台电脑，每一轮开发都遵循同一流程：从最新 `master` 同步 `codex`，在 `codex` 修改、验证和推送；只有 5090 验证成功后才将 `codex` 合入 `master`。
-- Codex 不得直接提交、推送或合并到 `master`，除非用户明确授权；不得删除或强制更新任何分支。
+- `master` 只保存经 5090 完整验证的稳定版本。Mac 和 5090 的日常开发、文档修改和提交都在 `codex` 进行。
+- 先运行 `git status --short --branch`，核实当前目录、分支与远端。只读检查无需切换分支。没有 `origin` 时可按任务在本地工作，不自行绑定远端或把本地版本当成远端最新版。
+- 工作区有其他改动时，保留原样，不替用户提交、暂存、收起或覆盖。需要独立评审时，可以从已核对的远端提交建立干净副本。
 
-### 每次开始开发前（Mac 和 5090 完全相同）
-
-开始前必须先执行 `git status`，确认没有未提交修改。若工作区不干净，不得直接切换、拉取或合并分支，应先提交、暂存或向用户确认。
+日常开发前确认远端正确、工作区干净，再依次执行以下命令。任一步失败都先查明原因。
 
 ```bash
 git fetch origin
-
-git switch master
-git pull --ff-only origin master
-
 git switch codex
-git pull --ff-only origin codex
-git merge --ff-only master
+git rev-list --left-right --count origin/codex...HEAD
 ```
 
-该步骤的目的：获取其他电脑已发布的稳定版本，并让 `codex` 从最新 `master` 开始。刚同步完成且尚未开发时，可用下列命令检查两者是否对齐：
+两列依次表示远端独有和本地独有的提交数。按结果处理。
 
-```bash
-git rev-list --left-right --count master...codex
-```
+- 仅远端领先时，执行 `git merge --ff-only origin/codex`。两列为零时无需操作。
+- 仅本地领先时，先检查 `git log --oneline origin/codex..HEAD`。普通推送会带上这些提交，不能把其他任务的工作一并发布。
+- 两端都领先、缺少分支或无法快进时，先用 `git status` 和 `git log --oneline --graph --decorate --all -15` 查清分叉，向用户说明并确认处理方向。不得擅自 rebase、硬重置、强推或删除分支。
 
-理想输出为 `0 0`。
+再检查 `git rev-list --left-right --count origin/master...HEAD`。左列为零表示已包含稳定版本，右列非零可以是正常的开发进度。只有左列非零时执行 `git merge --ff-only origin/master`。两列都非零时按分叉处理。
 
-### 开发、提交与推送（Mac 和 5090 完全相同）
+## 提交、评审和发布
 
-所有修改都在 `codex` 进行；只暂存本次任务涉及的文件：
+- 用 `git add -- <具体文件>` 只暂存本次改动，检查 `git diff --cached` 和 `git diff --cached --check`。推送前重新获取远端状态，核对待推送的全部提交和差异。确认范围后用 `git push origin codex` 推送。
+- 用户明确要求单独的草稿 PR 时，从已核对的 `origin/codex` 建立独立评审分支，目标为 `codex`。核对 PR 的提交和文件范围，保持草稿，不自动合并。
+- 发布仍由用户负责。只有在 5090 上用真实视频完成 CUDA、YOLO、RTMPose 等整条流程验证，且确认待发布的 `codex` 提交与验证版本一致后，才能在已同步且干净的 `master` 上用 `git merge --no-ff codex` 合入该版本。未经明确授权，助手不得向 `master` 提交、推送或合并。
+- 发布后重新获取远端状态，按上述流程把 `codex` 快进到已发布版本并同步远端。若任一端有新提交，先核对差异。
 
-```bash
-# 修改并完成可用的检查
-git status
-git add <具体文件>
-git commit -m "<修改说明>"
-git push origin codex
-```
+## Skills 与 MCP
 
-### 5090 完整验证后的稳定发布
-
-只有在 5090 已完成真实视频、CUDA、YOLO/RTMPose 等完整验证并确认成功后，才由用户或经用户明确授权的操作将 `codex` 合入 `master`：
-
-```bash
-git switch master
-git pull --ff-only origin master
-git merge --no-ff codex -m "merge: verified codex changes"
-git push origin master
-```
-
-发布后，为下一轮开发再次对齐 `codex`：
-
-```bash
-git switch codex
-git merge --ff-only master
-git push origin codex
-```
-
-### 异常处理
-
-- 若 `git merge --ff-only master` 或 `git pull --ff-only origin codex` 报错，说明分支出现分叉或当前基线不完整；不得执行 `rebase`、强制推送、`git reset --hard` 或覆盖历史，应先检查 `git status` 和 `git log --oneline --graph --decorate --all -15`，再请求处理方向。
-- 若已经在旧 `codex` 上产生未提交修改，先不要拉取或合并；应先提交、暂存或确认如何处理。
-- 若已经在旧 `codex` 上提交，新旧分支的代码不会被普通 `merge` 自动删除；但快进同步失败时仍必须先检查历史，不能强行覆盖。
+- 按任务使用已有工具。仓库内的常规检查以 [README 的测试说明](README.md#测试) 为准，不依赖个人安装的 Skill 或 MCP 服务。
+- 个人 Skill、插件缓存、MCP 连接配置和凭证保留在本机。不要强制添加已忽略的文件。确需共享配置时，仅提供使用占位符的示例。
+- 调用外部服务前，核对授权范围。未经授权不传输原始视频、动作数据或分析结果。
 
 ## 5090 运行环境
 
@@ -86,7 +54,5 @@ git push origin codex
 
 ## 检查与交付
 
-- 在当前环境能安全执行的情况下，进行语法检查、静态检查和不依赖 GPU/模型权重的测试。
-- 对依赖 5090、CUDA、YOLO、RTMPose、模型权重或真实视频的流程，明确标记为“未在当前环境运行，需在 5090 验证”。
-- 用户负责在 5090 上拉取 `codex`、完成实际运行验证，并在成功后将 `codex` 合并到 `master`。
-- 下一次任务开始时，Codex 应重新拉取最新 `master`，再同步并继续使用 `codex`。
+- 协作规则和忽略规则的改动可用 `git diff --check`、`git check-ignore -v` 和分支差异核验。代码改动在依赖可用时运行相关静态检查和不依赖 GPU 或模型权重的测试。完整单测命令为 `python -m unittest discover -s tests -v`。
+- 交付时说明分支、提交、修改范围、实际运行的检查和结果。缺少依赖或设备时写明未运行的项目。涉及真实视频、CUDA 或模型推理的流程，单列仍需在 5090 验证的内容。草稿评审和本地单测均不能代替发布验证。
